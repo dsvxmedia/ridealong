@@ -3,9 +3,10 @@
 [![CI](https://github.com/dsvxmedia/samsara-safety-coaching/actions/workflows/ci.yml/badge.svg)](https://github.com/dsvxmedia/samsara-safety-coaching/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.12+-blue.svg)
 ![Model](https://img.shields.io/badge/model-claude--sonnet--4--6-orange.svg)
-![License](https://img.shields.io/badge/license-MIT-lightgrey.svg)
 
-Autonomous agent that triages dashcam safety events, scores risk severity, and generates personalized coaching content. Built as a proof-of-concept for Samsara's "Safety Coaching for Lean Teams" use case.
+A prototype for event triage and reviewable coaching drafts. It organizes dashcam event samples, rejects selected low-confidence inputs before any model call, and generates structured coaching material for human review.
+
+**Status:** Scoped proof of concept inspired by a fleet safety use case. Not affiliated with or implemented by Samsara. Not validated for operational safety decisions, employment decisions or driver discipline. Driver data is static fixtures.
 
 False-trigger events are rejected before any LLM call. Low-risk events get self-review prompts. High-risk events get manager coaching scripts with escalation notes.
 
