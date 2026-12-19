@@ -4,7 +4,7 @@
 ![Python](https://img.shields.io/badge/python-3.12+-blue.svg)
 ![Model](https://img.shields.io/badge/model-claude--sonnet--4--6-orange.svg)
 
-A prototype for event triage and reviewable coaching drafts. It organizes dashcam event samples, rejects selected low-confidence inputs before any model call, and generates structured coaching material for human review.
+The prototype examines sample fleet events and prepares structured coaching text for a person to review. It is an unaffiliated demonstration, not a validated safety, employment or disciplinary system. It rejects selected low-confidence inputs before any model call.
 
 **Status:** Scoped proof of concept inspired by a fleet safety use case. Not affiliated with or implemented by Samsara. Not validated for operational safety decisions, employment decisions or driver discipline. Driver data is static fixtures.
 
