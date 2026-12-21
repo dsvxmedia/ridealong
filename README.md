@@ -1,14 +1,31 @@
-# Samsara AI Safety Coaching Automator
+# Ridealong
 
-[![CI](https://github.com/dsvxmedia/samsara-safety-coaching/actions/workflows/ci.yml/badge.svg)](https://github.com/dsvxmedia/samsara-safety-coaching/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/python-3.12+-blue.svg)
-![Model](https://img.shields.io/badge/model-claude--sonnet--4--6-orange.svg)
+[![CI](https://github.com/dsvxmedia/ridealong/actions/workflows/ci.yml/badge.svg)](https://github.com/dsvxmedia/ridealong/actions/workflows/ci.yml)
 
-The prototype examines sample fleet events and prepares structured coaching text for a person to review. It is an unaffiliated demonstration, not a validated safety, employment or disciplinary system. It rejects selected low-confidence inputs before any model call.
+## The question
 
-**Status:** Scoped proof of concept inspired by a fleet safety use case. Not affiliated with or implemented by Samsara. Not validated for operational safety decisions, employment decisions or driver discipline. Driver data is static fixtures.
+When sensors flag thousands of events a day, how do you keep the noise out before it reaches a person, and before it costs a model call?
 
-False-trigger events are rejected before any LLM call. Low-risk events get self-review prompts. High-risk events get manager coaching scripts with escalation notes.
+Fleet safety coaching runs on trust. If a system flags GPS glitches, road shadows or deliberate controlled stops as violations, managers stop acting on it. Ridealong triages dashcam safety events with a plain code check first, so false triggers never reach the model, then scores the real ones and drafts coaching for a person to review. A ride-along is how a safety manager coaches a driver in person; this prepares that conversation, it doesn't replace it.
+
+## What it does
+
+1. **Gate.** Four fixed rules reject likely false triggers in plain Python, before any model call.
+2. **Investigate.** For events that pass, Claude runs a short tool loop: driver history, event details, route conditions.
+3. **Score.** Claude returns a validated 1 to 10 risk score with a category.
+4. **Draft.** Low-risk events get a self-review prompt for the driver. Higher-risk events get a manager coaching script, and the top score gets an urgent script flagged for supervisor review.
+
+| Score | Category | Route | Output |
+|-------|----------|-------|--------|
+| 1-3 | LOW | `SELF_REVIEW` | Three reflection questions and a clip prompt |
+| 4-6 | MEDIUM | `MANAGER_COACHING` | A short coaching script |
+| 7-9 | HIGH | `MANAGER_COACHING` | A full script and an escalation note |
+| 10 | CRITICAL | `IMMEDIATE_INTERVENTION` | An urgent script and mandatory supervisor review |
+| none | none | `REJECTED` | The gate's reason; no model call |
+
+Everything is a draft for a person. Nothing is sent to a driver, and nothing here makes an employment or disciplinary decision.
+
+## See it work
 
 ```
 $ python demo.py --all
@@ -27,255 +44,90 @@ Running 8 events through triage agent...
 Summary:
   6 events triaged   (4.4s avg)
   2 rejected by confidence gate (0.09s avg)  <- not LLM calls
-  Estimated cost: ~$0.048 for full run
 ```
 
-The 0.09s on rejected events is not a fast Claude call. It is a pure-Python function that never touches the API. That is intentional.
+The rejected events take 0.09 seconds because they never reach the API. The web UI (`uvicorn api.index:app --reload`) streams each step of the triage as it happens.
 
----
-
-## Why the gate matters
-
-Fleet safety coaching lives or dies on manager trust. If the system flags GPS artifacts, road shadows, or intentional controlled stops as safety violations, managers stop acting on it. At scale, a 5% false positive rate means one out of every 20 coaching conversations is based on noise, and managers notice.
-
-The `confidence_gate` runs four deterministic rules before Claude sees the event. No prompt engineering, no confidence threshold on a model output. Structurally impossible for Claude to skip or override.
+## Under the hood
 
 ```
-Rule 1: camera_confidence >= 0.5       (below this: noise, not an event)
-Rule 2: gps_variance <= 20.0 meters    (above this: GPS artifact)
-Rule 3: speed_mph >= 5.0               (parked or barely rolling: not coaching material)
-Rule 4: not (deceleration_g > 0.7 AND speed_mph <= speed_limit_mph AND
-             camera_confidence < 0.90) (intentional controlled stop, not harsh braking)
-```
-
-Any failure returns `REJECT` in under 0.1s. The LLM loop never starts.
-
----
-
-## Quick Start
-
-```bash
-# Install
-pip install -e .
-
-# Set API key
-cp .env.example .env.local
-# Add your ANTHROPIC_API_KEY to .env.local
-
-# Run single event (streams step-by-step)
-python demo.py --event harsh_braking_001
-
-# Watch the gate reject in 0.09s
-python demo.py --event shadow_trigger_007
-
-# All 8 events, summary table
-python demo.py --all
-
-# Machine-readable output
-python demo.py --event harsh_braking_001 --json
-
-# Web UI
-uvicorn api.index:app --reload
-# Open http://localhost:8000
-```
-
-**Python 3.12+ required.** No other system dependencies.
-
----
-
-## Architecture
-
-```
-Safety Event
+Safety event
      |
      v
-confidence_gate()              <- pure Python, 0.1s avg -- REJECT false triggers here
-     | PROCEED
+confidence_gate()              plain Python, rejects false triggers
+     | proceed
      v
 Claude tool loop (claude-sonnet-4-6, max 8 steps)
-  1. get_driver_history()      <- 90-day record, trend direction, prior coaching count
-  2. get_event_context()       <- speed, G-force, camera confidence score
-  3. get_route_conditions()    <- road type, active hazards, time of day
-  4. score_risk()              <- structured Pydantic output, 1-10 scale
+  get_driver_history()         90-day record and trend
+  get_event_context()          speed, G-force, camera confidence
+  get_route_conditions()       road type, hazards, time of day
+  score_risk()                 validated Pydantic output, 1-10
      |
-     +-- score 1-3  -> create_self_review_prompt()   (driver self-corrects)
-     +-- score 4-9  -> generate_coaching_script()    (manager-led session)
-     +-- score 10   -> generate_coaching_script()    (immediate intervention)
+     +-- 1-3   self-review prompt
+     +-- 4-9   manager coaching script
+     +-- 10    immediate intervention
      |
      v
-SSE stream -> FastAPI -> browser or CLI consumer
+server-sent events -> FastAPI -> browser or CLI
 ```
 
-The agent streams `StepEvent` objects as each tool completes, giving real-time visibility into the triage process. The final event is always a `TriageResult` (success) or `RejectionEvent` (gate failure).
-
----
-
-## Event Routing
-
-| Score | Category | Route | Output |
-|-------|----------|-------|--------|
-| 1-3 | LOW | `SELF_REVIEW` | 3 reflection questions + video clip prompt |
-| 4-6 | MEDIUM | `MANAGER_COACHING` | Concise coaching script, scheduled session |
-| 7-9 | HIGH | `MANAGER_COACHING` | Full coaching script + escalation note |
-| 10 | CRITICAL | `IMMEDIATE_INTERVENTION` | Urgent script + mandatory supervisor review |
-| n/a | n/a | `REJECTED` | Gate failure reason, no API call |
-
-Routing happens inside the `score_risk` tool call. Claude scores the event, returns a structured `RiskScore`, and the agent dispatches to the correct content generator based on the category field. No prompt-level branching.
-
----
-
-## Design Decisions
-
-### 1. Pre-flight in Python, not a prompt
-
-The confidence gate is a Python function, not a system prompt instruction. Prompt instructions can be reasoned around. A Python guard that runs before the API call is instantiated cannot be.
-
-This pattern costs 0 tokens on every rejection and eliminates an entire class of failure modes.
-
-### 2. Tool-as-schema for structured output
-
-`RiskScore.model_json_schema()` is registered directly as the tool's `input_schema`. Claude is forced to fill in a validated Pydantic model rather than return freeform JSON that gets parsed downstream.
-
-```python
-{
-    "name": "score_risk",
-    "description": "Score risk severity on a 1-10 scale",
-    "input_schema": RiskScore.model_json_schema()
-}
+```
+src/agent/triage_agent.py      the tool loop, the step cap and the stream
+src/tools/confidence_gate.py   the four gate rules
+src/tools/                     driver, event and route context tools
+src/data/                      the sample drivers and events
+src/models.py                  Pydantic models for every structured output
+api/index.py                   FastAPI app, streaming route, rate limit
+templates/, static/            the web UI
+docs/EVALUATION.md             how this would be measured in production
 ```
 
-`tool_choice={"type": "auto"}` lets Claude decide when to call it. Once called, Pydantic validates the response at the boundary. No fragile JSON parsing in application code.
+Stack: Python 3.12+, the Anthropic Python SDK, FastAPI, Pydantic v2, Jinja2, pytest.
 
-### 3. Manual message accumulation
+## Design decisions
 
-The Anthropic SDK does not automatically maintain conversation state across tool calls. Both the assistant response and the `tool_result` are appended to `messages` manually after each step.
+- **The gate is code, not a prompt.** A prompt instruction can be reasoned around; a Python check that runs before the API call can't. Rejections cost nothing. The rules: camera confidence at least 0.5, GPS variance at most 20 meters, speed at least 5 mph, and hard braking at or under the speed limit with camera confidence under 0.90 is treated as a deliberate stop.
+- **The schema is the tool.** `RiskScore.model_json_schema()` is registered as the `score_risk` tool's input schema, so the score arrives as a validated model, not free text parsed afterward.
+- **Typed outputs at every step.** The draft tools have their own schemas too, so a coaching script can only carry `MANAGER_COACHING` or `IMMEDIATE_INTERVENTION`, and a self-review prompt must have exactly three questions.
+- **A hard step cap.** The loop stops at 8 tool steps and raises an error, so a confused run can't keep spending.
+- **Conversation state is kept by hand.** Each assistant turn and tool result is appended explicitly, and a test checks the exact structure after two tool calls.
+- **Streaming that actually streams.** The route sends `X-Accel-Buffering: no` so proxies don't hold the events until the end.
 
-```python
-# After each tool call:
-messages.append({"role": "assistant", "content": response.content})
-messages.append({"role": "user", "content": tool_results})
-```
+## Verification
 
-Get this wrong and the model loses context mid-loop. The test `test_message_accumulation_structure` verifies the exact alternating structure after two tool calls.
-
-### 4. SSE streaming with backpressure
-
-The FastAPI route uses `StreamingResponse` with `X-Accel-Buffering: no`. Without that header, Nginx and Vercel buffer the stream until the response completes. The flag disables buffering so step events appear in real time.
-
-Each event is double-newline terminated per the SSE spec:
-```python
-yield f"data: {json.dumps(event)}\n\n"
-```
-
-### 5. Loop termination guard
-
-`MAX_TOOL_STEPS = 8` is a hard ceiling. If the agent loops past it (runaway tool calls, model confusion), the loop raises `AgentLoopError`. This prevents unbounded API spend on a stuck agent. Tested explicitly in `test_loop_termination_guard`.
-
----
-
-## Test Suite
-
-```bash
-pip install -e ".[dev]"
-pytest tests/ -v
-```
-
-15 tests. No API calls. All mock the Anthropic client.
-
-| Test | What it verifies |
-|------|-----------------|
-| `test_shadow_trigger_rejected_no_api_call` | Gate rejects, Anthropic never instantiated |
-| `test_ambiguous_rejected_no_api_call` | Gate rejects second event type, same guarantee |
-| `test_low_risk_routes_to_self_review` | Score 2 produces `SelfReviewPrompt`, no `CoachingScript` |
-| `test_critical_risk_routes_to_immediate` | Score 10 produces `IMMEDIATE_INTERVENTION` type |
-| `test_message_accumulation_structure` | `messages` array has correct alternating structure after 2 tool calls |
-| `test_loop_termination_guard` | `AgentLoopError` raised after `MAX_TOOL_STEPS` |
-| + 9 additional routing, SSE format, and gate rule tests | Full path coverage |
-
-All 5 routing paths covered: `REJECTED`, `SELF_REVIEW`, `MANAGER_COACHING`, `IMMEDIATE_INTERVENTION`, error.
-
----
-
-## Evaluation Framework
-
-[docs/EVALUATION.md](docs/EVALUATION.md) covers the full production evaluation design.
-
-**Tier 1 metrics (manager-facing):**
-
-| Metric | Target |
-|--------|--------|
-| Manager acceptance rate | >= 80% |
-| Recidivism rate (coached drivers) | < 25% |
-| False positive rate | < 5% |
-| False negative rate (missed HIGH/CRITICAL) | < 3% |
-
-**Tier 2 metrics (system health):**
-
-| Metric | Target |
-|--------|--------|
-| Gate rejection rate | 10-20% |
-| Triage latency (p95) | < 8s |
-| Cost per accepted coaching session | < $0.02 |
-
-**The cost case:**
-
-At $0.017 per accepted coaching session vs. $17.50 for a 30-minute manager session, the break-even is less than 1% adoption of coached drivers self-correcting without a manager session. The model does not need to be right 80% of the time to pay for itself.
-
-The evaluation doc also covers: failure taxonomy (7 modes ranked by frequency), A/B test design for personalized vs. generic templates, and the production feedback loop for gate calibration and score drift detection.
-
----
+- **26 tests, no API calls** (`pytest tests/ -v`): the gate rules and both rejection fixtures, score validation and the boundaries between categories, the streaming format, routing for low and critical scores, message structure and the step cap. Rejection tests confirm the Anthropic client is never created.
+- **CI runs the suite** on every push, with a placeholder key since every model call is mocked.
+- [docs/EVALUATION.md](docs/EVALUATION.md) sets out how a real deployment would be judged: manager acceptance, repeat events, false positives and misses, with target numbers. These are targets for a pilot, not results.
 
 ## Limitations
 
-This is a working demo, not a production deployment. Specific gaps:
+- **The data is sample data.** Drivers, events and routes are fixtures in `src/data/` and `src/tools/`.
+- **The gate thresholds are starting values,** not calibrated against real fleet data.
+- **Not validated for safety, employment or disciplinary decisions.** It drafts; people decide.
+- **No real auth on the web UI.** A shared demo token and an in-memory rate limit only.
+- **The model chooses the route.** The prompt tells it which draft to write for each score, and the schemas check the result's shape, but code doesn't yet enforce the score-to-route mapping. Moving that into code is the next fix.
+- **The streaming client doesn't reconnect** if a connection drops mid-triage.
+- Cost figures in `demo.py` are estimates from token counts, not billed amounts.
 
-- **Driver data is static fixtures.** `get_driver_history()` and `get_event_context()` return hardcoded data from `src/tools/`. Production would call the Samsara API.
-- **No auth on the web UI.** The FastAPI route has no authentication. Anyone with the URL can submit events.
-- **Cost estimate is an approximation.** `demo.py` calculates cost from token count estimates, not actual API response metadata.
-- **Gate thresholds are untested against real fleet data.** The four rules are reasonable starting values. Real calibration requires A/B testing against manager acceptance rates.
-- **SSE has no reconnection logic.** The client drops a stream on disconnect and does not resume mid-triage.
+## Credits
 
----
+- **Donameche Jackson:** the question, the gate-first design and the human-review boundary.
+- **Built with Claude Code:** both published commits are co-authored by Claude (counted 2026-12-20). The app itself calls Claude through the Anthropic Python SDK.
+- Ridealong is an independent prototype. It is not affiliated with or endorsed by any fleet or telematics company.
 
-## Stack
+## Get started
 
-| Component | Technology |
-|-----------|-----------|
-| Language | Python 3.12 |
-| API framework | FastAPI + Uvicorn |
-| AI model | Claude Sonnet 4.6 (claude-sonnet-4-6) |
-| AI SDK | Anthropic Python SDK >= 0.40.0 |
-| Schema validation | Pydantic v2 |
-| Templates | Jinja2 |
-| Testing | pytest, pytest-asyncio, pytest-mock |
-| Deployment | Vercel Python runtime |
+**Prerequisites:** Python 3.12 or later and an Anthropic API key.
 
----
-
-## Project Structure
-
+```bash
+pip install -e ".[dev]"
+cp .env.example .env.local      # add ANTHROPIC_API_KEY
+python demo.py --event harsh_braking_001     # one event, step by step
+python demo.py --event shadow_trigger_007    # watch the gate reject it
+python demo.py --all                         # all eight events
+uvicorn api.index:app --reload               # web UI at http://localhost:8000
 ```
-samsara-safety-coaching/
-  src/
-    agent/
-      triage_agent.py        <- Claude tool loop, pre-flight gate, SSE stream
-    tools/
-      confidence_gate.py     <- Pure-Python pre-flight check (4 rules)
-      driver_data.py         <- Static driver history fixtures
-      event_data.py          <- Static dashcam event fixtures
-    models.py                <- Pydantic models (RiskScore, CoachingScript, etc.)
-  api/
-    index.py                 <- FastAPI app, SSE route, CORS config
-  tests/
-    test_triage.py           <- 15 integration tests, all mocked
-  docs/
-    EVALUATION.md            <- Metrics, failure taxonomy, A/B design, feedback loop
-  demo.py                    <- CLI runner with ANSI output and cost estimate
-  pyproject.toml             <- Project metadata and dependencies
-```
-
----
 
 ## License
 
-MIT
+[MIT](LICENSE).

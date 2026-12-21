@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 # Synthetic route data keyed by event_id.
-# In production this would query Samsara's map/route API.
+# In production this would query a map or route API.
 _ROUTE_DATA: dict[str, dict] = {
     "harsh_braking_001": {
         "road_type": "arterial",

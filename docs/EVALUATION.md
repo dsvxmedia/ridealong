@@ -86,12 +86,12 @@ The current demo has no feedback loop. In production:
 
 | Limitation | Production fix |
 |-----------|---------------|
-| Synthetic event data | Samsara API integration for real dashcam event stream |
-| No real CV/ML pipeline | Samsara's actual event detection scores would replace camera_confidence |
+| Synthetic event data | A fleet telematics API for a real dashcam event stream |
+| No real CV/ML pipeline | A real event-detection model's scores would replace camera_confidence |
 | In-memory rate limit | Redis-backed rate limiting per fleet account |
 | No audit log persistence | Write TriageResult to Postgres/Neon per event |
 | Single-region Vercel deployment | Vercel Fluid Compute multi-region failover |
-| No driver notification | Integrate with Samsara driver app API for self-review delivery |
+| No driver notification | Deliver self-review prompts through a driver-facing app |
 
 ---
 

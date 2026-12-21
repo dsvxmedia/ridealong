@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Samsara AI Safety Coaching Automator — CLI Demo
+Ridealong: fleet safety triage, CLI demo
 
 Usage:
   python demo.py --event harsh_braking_001
@@ -248,7 +248,7 @@ def run_all_events() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Samsara AI Safety Coaching Automator — demo CLI",
+        description="Ridealong: fleet safety triage, demo CLI",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )

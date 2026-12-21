@@ -35,7 +35,7 @@ from src.data.events import EVENTS
 from src.models import RejectionEvent, StepEvent, TriageResult
 from src.tools.confidence_gate import confidence_gate
 
-app = FastAPI(title="Samsara Safety Coaching Automator", version="0.1.0")
+app = FastAPI(title="Ridealong", version="0.1.0")
 
 # Templates and static files
 _BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -44,7 +44,7 @@ app.mount("/static", StaticFiles(directory=os.path.join(_BASE, "static")), name=
 
 # In-memory rate limiter: 20 requests per hour per IP
 _rate_buckets: dict[str, list[float]] = defaultdict(list)
-DEMO_TOKEN = os.environ.get("DEMO_TOKEN", "samsara-demo-2026")
+DEMO_TOKEN = os.environ.get("DEMO_TOKEN", "ridealong-demo")
 RATE_LIMIT = 20
 
 

@@ -1,9 +1,8 @@
-# Samsara AI Safety Coaching — Project Instructions
+# Ridealong: project instructions
 
 ## Project
-Autonomous safety coaching agent built as a live demo for a job application to Samsara (AI Engineer role). Triages dashcam safety events, scores risk severity, rejects false triggers without any LLM call, and generates personalized coaching content for managers.
+Fleet safety triage agent. Triages dashcam safety events, scores risk severity, rejects false triggers without any LLM call, and generates personalized coaching content for managers.
 
-**Target company:** Samsara (fleet telematics)
 **Stack:** Python 3.x, Anthropic SDK, click CLI
 **Key demo hook:** `confidence_gate` pre-flight check rejects GPS artifacts in 0.09s with zero LLM calls — shows production cost discipline
 

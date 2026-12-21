@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{{ event.event_id }} — Samsara Demo</title>
+  <title>{{ event.event_id }} · Ridealong</title>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -123,7 +123,7 @@
   </main>
 
   <script>
-    const DEMO_TOKEN  = "samsara-demo-2026";
+    const DEMO_TOKEN  = "ridealong-demo";
     const EVENT_ID    = "{{ event.event_id }}";
     const PREV_EVENT  = "{{ prev_event_id or '' }}";
     const NEXT_EVENT  = "{{ next_event_id or '' }}";
@@ -156,7 +156,7 @@
 
       if (step.tool === "score_risk") {
         const inp = step.input, cat = inp.category || "";
-        detail = `Score: <strong>${inp.score}/10</strong> — <span class="cat-${cat.toLowerCase()}">${cat}</span> · ${inp.recommendation}`;
+        detail = `Score: <strong>${inp.score}/10</strong> · <span class="cat-${cat.toLowerCase()}">${cat}</span> · ${inp.recommendation}`;
       } else if (step.tool === "generate_coaching_script") {
         detail = `tone=${step.input.tone} · type=${step.input.coaching_type}`;
       } else if (step.tool === "create_self_review_prompt") {

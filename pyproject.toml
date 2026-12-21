@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "samsara-safety-coaching"
+name = "ridealong"
 version = "0.1.0"
-description = "AI Safety Coaching Automator — Samsara AI Engineer Demo"
+description = "Fleet safety event triage with a deterministic gate before the model, and coaching drafts for a person to review."
 requires-python = ">=3.12"
 dependencies = [
     "anthropic>=0.40.0",
